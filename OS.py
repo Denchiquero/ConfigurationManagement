@@ -1,25 +1,16 @@
 import os
-import getpass
-import socket
 import shlex
-
+from BFinterp import BrFck
 
 class ShellEmulator:
     def __init__(self):
-        self.username = getpass.getuser()
-        self.hostname = socket.gethostname()
-        self.current_dir = os.getcwd()
+        self.username = 'user' #getpass.getuser()
+        self.hostname = 'DESKTOP' #socket.gethostname()
+        self.current_dir = '~' #os.getcwd()
         self.running = True
 
     def getPrompt(self):
-
-        home_dir = os.path.expanduser("~")
-        if self.current_dir.startswith(home_dir):
-            display_dir = "~" + self.current_dir[len(home_dir):]
-        else:
-            display_dir = self.current_dir
-
-        return f"{self.username}@{self.hostname}:{display_dir} $ "
+        return f"{self.username}@{self.hostname}:{self.current_dir}$"
 
     def parseCommand(self, command_line):
         try:
@@ -39,27 +30,21 @@ class ShellEmulator:
             self.running = False
 
         elif command == "ls":
-            print(f"Command: {command}")
-            print(f"Args: {args[1:]}")
+            print(f"{command} {' '.join(args[1:])}")
 
         elif command == "cd":
-            print(f"Command: {command}")
-            print(f"Args: {args[1:]}")
+            print(f"{command} {' '.join(args[1:])}")
 
-            if len(args) > 1:
-                new_dir = args[1]
-                try:
-                    os.chdir(new_dir)
-                    self.current_dir = os.getcwd()
-                except Exception as e:
-                    print(f"Dir change error: {e}")
+        elif command == "bf":
+            os.system('cls')
+            bf = BrFck()
+            bf.main()
 
         else:
             print(f"Command not found: {command}")
 
     def run(self):
         print("Emulator")
-        print("-" * 50)
 
         while self.running:
             try:
