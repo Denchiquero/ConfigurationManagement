@@ -1,0 +1,4 @@
+echo "This command will execute"
+ls
+cd nonexistent_directory  # Error here - should stop execution
+echo "This should NOT be displayed"

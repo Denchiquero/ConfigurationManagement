@@ -1,0 +1,9 @@
+echo "=== Starting Test Script ==="
+pwd
+ls
+cd home
+ls
+cd user
+pwd
+cat file1.txt
+cat documents/readme.txt
