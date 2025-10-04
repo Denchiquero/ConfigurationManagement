@@ -1,0 +1,4 @@
+ls
+cd level1
+cat file1.txt
+cd ..

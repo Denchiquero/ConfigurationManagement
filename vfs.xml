@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<vfs>
+  <directory name="/">
+    <directory name="bin">
+      <file name="ls">#!/bin/bash
+        echo "list files"
+      </file>
+      <file name="cat">#!/bin/bash
+        echo "show file content"
+      </file>
+      <file name="pwd">#!/bin/bash
+        echo "show current directory"
+      </file>
+      <file name="echo">#!/bin/bash
+        echo "display text"
+      </file>
+    </directory>
+
+    <directory name="home">
+      <directory name="user">
+        <file name="readme.txt">Welcome to Linux-like VFS
+          This is your home directory.
+        </file>
+        <file name="document.txt">This is a sample document in user's home directory.
+          You can create, read and manage files here.
+        </file>
+      </directory>
+    </directory>
+
+    <directory name="etc">
+      <file name="passwd">root:x:0:0:root:/root:/bin/bash
+        user:x:1000:1000:User:/home/user:/bin/bash
+      </file>
+      <file name="hostname">linux-vfs
+      </file>
+    </directory>
+
+    <file name="README">Minimal Virtual File System
+      This is a simplified Linux filesystem structure.
+
+      Directories:
+      /bin    - System binaries
+      /home   - User directories
+      /etc    - Configuration files
+    </file>
+  </directory>
+</vfs>
