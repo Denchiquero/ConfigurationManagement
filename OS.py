@@ -13,39 +13,41 @@ class ShellEmulator:
         self.startup_script = startup_script
         self.in_script_mode = startup_script is not None
         self.exit_after_script = exit_after_script
+        self.history = []
+        self.temp_xml_file = None
 
         if vfs_xml:
             if not self.vfs.load_from_xml(vfs_xml):
                 print("Warning: Failed to load VFS from XML")
+            else:
+                self.create_temp_xml_file(vfs_xml)
 
-        self.temp_xml_file = None
-        if vfs_xml:
-            self._create_temp_xml_file(vfs_xml)
+    def add_to_history(self, command: str):
+        if command.strip() and command not in self.history:
+            self.history.append(command.strip())
+            if len(self.history) > 1000:
+                self.history = self.history[-1000:]
 
-    def _create_temp_xml_file(self, xml_content: str):
+    def create_temp_xml_file(self, xml_content: str):
         try:
             import tempfile
             fd, self.temp_xml_file = tempfile.mkstemp(suffix='.xml', prefix='vfs_')
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write(xml_content)
-            print(f"Debug: VFS XML created at {self.temp_xml_file}")
         except Exception as e:
             print(f"Warning: Could not create temp XML file: {e}")
 
-    def _cleanup_temp_files(self):
+    def cleanup_temp_files(self):
         if self.temp_xml_file and os.path.exists(self.temp_xml_file):
-            try:
-                os.unlink(self.temp_xml_file)
-                print(f"Debug: VFS XML removed from {self.temp_xml_file}")
-            except:
-                pass
+            os.unlink(self.temp_xml_file)
 
-    def getPrompt(self):
+
+    def get_prompt(self):
         current_dir = self.vfs.current_path
         display_dir = '~' if current_dir == "/home/user" else current_dir
         return f"{self.username}@{self.hostname}:{display_dir}$ "
 
-    def parseCommand(self, command_line):
+    def parse_command(self, command_line):
         try:
             expanded_line = os.path.expandvars(command_line)
             return shlex.split(expanded_line)
@@ -53,7 +55,7 @@ class ShellEmulator:
             print(f"Command parse error: {e}")
             return None
 
-    def executeCommand(self, args):
+    def execute_command(self, args):
         if not args:
             return True
 
@@ -88,7 +90,13 @@ class ShellEmulator:
                 return True
 
             case "vfs_info":
-                return self.cmd_vfs_info(command_args)
+                return self.cmd_vfs_info()
+
+            case "tail":
+                return self.cmd_tail(command_args)
+
+            case "history":
+                return self.cmd_history()
 
             case _:
                 print(f"Command not found: {command}")
@@ -183,31 +191,111 @@ class ShellEmulator:
     def cmd_echo(self, args):
         print(' '.join(args))
 
+    def cmd_tail(self, args):
+        if not args:
+            print("tail: missing file operand")
+            if self.in_script_mode:
+                return False
+            return True
+
+        lines_count = 10
+        files = []
+
+        i = 0
+        while i < len(args):
+            arg = args[i]
+            if arg.startswith('-'):
+                if arg == '-n':
+                    if i + 1 < len(args):
+                        try:
+                            lines_count = int(args[i + 1])
+                            i += 1
+                        except ValueError:
+                            print(f"tail: invalid number of lines: '{args[i + 1]}'")
+                            return False
+                    else:
+                        print("tail: option requires an argument -- 'n'")
+                        return False
+                else:
+                    print(f"tail: invalid option -- '{arg[1:]}'")
+                    return False
+            else:
+                files.append(arg)
+            i += 1
+
+        if not files:
+            print("tail: missing file operand")
+            if self.in_script_mode:
+                return False
+            return True
+
+        success = True
+        for file_path in files:
+            abs_path = self.vfs.normalize_path(file_path)
+            target_file = self.vfs.get_file(abs_path)
+
+            if not target_file:
+                print(f"tail: cannot open '{file_path}' for reading: No such file or directory")
+                success = False
+                continue
+
+            if target_file.is_directory:
+                print(f"tail: error reading '{file_path}': Is a directory")
+                success = False
+                continue
+
+            try:
+                content = target_file.content.decode('utf-8')
+                lines = content.splitlines()
+
+                if len(files) > 1:
+                    print(f"==> {file_path} <==")
+
+                start_index = max(0, len(lines) - lines_count)
+                for line in lines[start_index:]:
+                    print(line)
+
+                if len(files) > 1 and file_path != files[-1]:
+                    print()
+
+            except UnicodeDecodeError:
+                print(f"tail: {file_path}: Binary file")
+                success = False
+
+        if self.in_script_mode and not success:
+            return False
+        return True
+
+    def cmd_history(self):
+        for i, command in enumerate(self.history, 1):
+            print(f"{i:5}  {command}")
+        return True
+
     def run_script(self, script_path):
         try:
-            if os.path.exists(script_path):
-                with open(script_path, 'r', encoding='utf-8') as f:
-                    lines = f.readlines()
-
-                for line in lines:
-                    line = line.strip()
-                    if not line or line.startswith('#'):
-                        continue
-
-                    print(self.getPrompt() + " " + line)
-
-                    args = self.parseCommand(line)
-                    if args is None:
-                        return False
-
-                    should_continue = self.executeCommand(args)
-                    if not should_continue:
-                        return False
-
-                return True
-            else:
+            if not os.path.exists(script_path):
                 print(f"Script not found: {script_path}")
                 return False
+
+            with open(script_path, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+
+            for line in lines:
+                line = line.strip()
+                if not line or line.startswith('#'):
+                    continue
+
+                print(self.get_prompt() + line)
+                self.add_to_history(line)
+
+                args = self.parse_command(line)
+                if args is None:
+                    return False
+
+                if not self.execute_command(args):
+                    return False
+
+            return True
 
         except Exception as e:
             print(f"Error executing script: {e}")
@@ -222,25 +310,23 @@ class ShellEmulator:
 
             if not script_success:
                 print("Script failed. Exiting.")
-                self._cleanup_temp_files()
+                self.cleanup_temp_files()
                 return
             if self.exit_after_script:
                 print("Script executed successfully. Exiting.")
-                self._cleanup_temp_files()
+                self.cleanup_temp_files()
                 return
 
         while self.running:
             try:
-                command_line = input(self.getPrompt()).strip()
-
+                command_line = input(self.get_prompt()).strip()
                 if not command_line:
                     continue
 
-                args = self.parseCommand(command_line)
-                if args is None:
-                    continue
-
-                self.executeCommand(args)
+                self.add_to_history(command_line)
+                args = self.parse_command(command_line)
+                if args is not None:
+                    self.execute_command(args)
 
             except KeyboardInterrupt:
                 print("\nFor exit enter 'exit'")
@@ -249,26 +335,23 @@ class ShellEmulator:
             except Exception as e:
                 print(f"Error: {e}")
 
-        self._cleanup_temp_files()
+        self.cleanup_temp_files()
 
     def get_item_from_vfs(self, path):
-        try:
-            if path == '/':
-                return self.vfs
+        if path == '/':
+            return self.vfs
 
-            parts = [part for part in path.split('/') if part]
-            current = self.vfs
+        parts = [part for part in path.split('/') if part]
+        current = self.vfs
 
-            for part in parts:
-                if part not in current:
-                    return None
-                current = current[part]
+        for part in parts:
+            if part not in current:
+                return None
+            current = current[part]
 
-            return current
-        except:
-            return None
+        return current
 
-    def cmd_vfs_info(self, args):
+    def cmd_vfs_info(self):
         print("VFS Information:")
         print(f"Current path: {self.vfs.current_path}")
         print(f"Root contents: {len(self.vfs.root.children)} items")
@@ -290,7 +373,7 @@ class ShellEmulator:
         return isinstance(item, str)
 
 
-def create_sample_vfs_xml(complexity: str = "minimal") -> str:
+def create_sample_vfs_xml(complexity: str = "deep_structure") -> str:
 
     if complexity == "minimal":
         return '''<?xml version="1.0"?>
@@ -322,7 +405,21 @@ user=admin</file>
         return '''<?xml version="1.0"?>
 <vfs>
     <directory name="level1">
-        <file name="file1.txt">Level 1 file</file>
+        <file name="file1.txt">Level 1 file
+line 2
+line 3
+HEADER
+to buy:
+1) bread
+2) milk
+3) onions
+4) potato
+5) cookies
+6) beer
+to do:
+merge project
+sleep (optional)
+mop the floor</file>
         <directory name="level2">
             <file name="file2.txt">Level 2 file</file>
             <directory name="level3">
@@ -382,7 +479,7 @@ def main():
     elif args.vfs_type:
         vfs_xml = create_sample_vfs_xml(args.vfs_type)
     else:
-        vfs_xml = create_sample_vfs_xml("minimal")
+        vfs_xml = create_sample_vfs_xml("deep_structure")
 
     shell = ShellEmulator(
         vfs_xml=vfs_xml,

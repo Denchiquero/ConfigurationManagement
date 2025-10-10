@@ -1,0 +1,14 @@
+ls
+cd level1
+tail file1.txt
+cd level2
+ls
+cd ..
+cd ..
+ls
+cd projects
+cd web
+tail index.html
+tail style.css
+history
+cd /
