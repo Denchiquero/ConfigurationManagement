@@ -1,0 +1,9 @@
+ls -m
+chmod u+x notes.txt
+ls -m
+chmod g=rw todo.txt
+ls -m
+chmod u-r welcome.txt
+ls -m
+chmod u+r welcome.txt
+ls -m

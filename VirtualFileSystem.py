@@ -9,7 +9,7 @@ class VirtualFileSystem:
     def __init__(self):
         self.root = VFSFile("", is_directory=True)
         self.current_dir = self.root
-        self.current_path = "/"
+        self.current_path = "/home/user"
 
     def normalize_path(self, path: str) -> str:
 
@@ -42,7 +42,8 @@ class VirtualFileSystem:
 
         return current
 
-    def create_file(self, path: str, content: bytes = b"", is_directory: bool = False) -> bool:
+    def create_file(self, path: str, content: bytes = b"", is_directory: bool = False,
+                    permissions: int = None, owner: str = None, group: str = None) -> bool:
 
         path = self.normalize_path(path)
         parts = [p for p in path.split("/") if p]
@@ -62,7 +63,7 @@ class VirtualFileSystem:
         if filename in current.children:
             return False
 
-        current.children[filename] = VFSFile(filename, content, is_directory)
+        current.children[filename] = VFSFile(filename, content, is_directory, permissions, owner, group)
         return True
 
     def list_directory(self, path: str = "/") -> List[str]:
@@ -85,8 +86,18 @@ class VirtualFileSystem:
 
                 full_path = os.path.join(current_path, name).replace("\\", "/")
 
+                perm_str = element.get("permissions")
+                permissions = None
+                if perm_str and perm_str.isdigit():
+                    permissions = int(perm_str, 8)
+
+                owner = element.get("owner", "user")
+                group = element.get("group", "users")
+
                 if element.tag == "directory":
-                    self.create_file(full_path, is_directory=True)
+                    self.create_file(full_path, is_directory=True,
+                                     permissions=permissions, owner=owner, group=group)
+
                     for child in element:
                         process_element(child, full_path)
                 elif element.tag == "file":
@@ -99,7 +110,8 @@ class VirtualFileSystem:
                             content_bytes = content.encode('utf-8')
                     else:
                         content_bytes = content.encode('utf-8')
-                    self.create_file(full_path, content_bytes)
+                    self.create_file(full_path, content_bytes, is_directory=False,
+                                     permissions=permissions, owner=owner, group=group)
 
             self.root.children.clear()
 
@@ -111,29 +123,3 @@ class VirtualFileSystem:
         except Exception as e:
             print(f"Error loading VFS from XML: {e}")
             return False
-
-    def export_to_xml(self) -> str:
-
-        def build_element(current: VFSFile) -> ET.Element:
-            if current.is_directory:
-                element = ET.Element("directory", name=current.name)
-                for child_name, child_file in sorted(current.children.items()):
-                    element.append(build_element(child_file))
-            else:
-                element = ET.Element("file", name=current.name)
-                try:
-                    content_str = current.content.decode('utf-8')
-                    element.text = content_str
-                except:
-                    element.set("encoding", "base64")
-                    element.text = base64.b64encode(current.content).decode('ascii')
-            return element
-
-        root = ET.Element("vfs")
-        for child_name, child_file in sorted(self.root.children.items()):
-            root.append(build_element(child_file))
-
-        return ET.tostring(root, encoding='unicode')
-
-    def keys(self):
-        pass

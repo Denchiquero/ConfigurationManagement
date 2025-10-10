@@ -4,23 +4,26 @@ import argparse
 from VirtualFileSystem import VirtualFileSystem
 from BFinterp import BrFck
 
+
 class ShellEmulator:
     def __init__(self, vfs_xml: str = None, startup_script: str = None, exit_after_script: bool = False):
-        self.username = 'user'
-        self.hostname = 'DESKTOP'
+        self.current_user = 'user'
+        self.is_sudo = False
+        self.sudo_pwd = 'banana'
         self.vfs = VirtualFileSystem()
         self.running = True
         self.startup_script = startup_script
         self.in_script_mode = startup_script is not None
         self.exit_after_script = exit_after_script
         self.history = []
-        self.temp_xml_file = None
 
         if vfs_xml:
             if not self.vfs.load_from_xml(vfs_xml):
                 print("Warning: Failed to load VFS from XML")
-            else:
-                self.create_temp_xml_file(vfs_xml)
+                self.running = False
+        else:
+            print("No file system to load")
+            self.running = False
 
     def add_to_history(self, command: str):
         if command.strip() and command not in self.history:
@@ -28,24 +31,11 @@ class ShellEmulator:
             if len(self.history) > 1000:
                 self.history = self.history[-1000:]
 
-    def create_temp_xml_file(self, xml_content: str):
-        try:
-            import tempfile
-            fd, self.temp_xml_file = tempfile.mkstemp(suffix='.xml', prefix='vfs_')
-            with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                f.write(xml_content)
-        except Exception as e:
-            print(f"Warning: Could not create temp XML file: {e}")
-
-    def cleanup_temp_files(self):
-        if self.temp_xml_file and os.path.exists(self.temp_xml_file):
-            os.unlink(self.temp_xml_file)
-
-
     def get_prompt(self):
         current_dir = self.vfs.current_path
         display_dir = '~' if current_dir == "/home/user" else current_dir
-        return f"{self.username}@{self.hostname}:{display_dir}$ "
+        user_display = 'root' if self.is_sudo else self.current_user
+        return f"{user_display}@DESKTOP:{display_dir}$ "
 
     def parse_command(self, command_line):
         try:
@@ -81,7 +71,7 @@ class ShellEmulator:
                 return True
 
             case "echo":
-                self.cmd_echo(command_args)
+                print(' '.join(command_args))
                 return True
 
             case "bf":
@@ -89,66 +79,103 @@ class ShellEmulator:
                 BrFck().main()
                 return True
 
-            case "vfs_info":
-                return self.cmd_vfs_info()
-
             case "tail":
                 return self.cmd_tail(command_args)
 
             case "history":
                 return self.cmd_history()
 
-            case _:
-                print(f"Command not found: {command}")
-                if self.in_script_mode:
-                    return False
+            case "chmod":
+                return self.cmd_chmod(command_args)
+
+            case "sudo":
+                return self.cmd_sudo(command_args)
+
+            case "whoami":
+                print('root' if self.is_sudo else 'user')
                 return True
 
+            case _:
+                print(f"Command not found: {command}")
+                return not self.in_script_mode
+
     def cmd_ls(self, args):
+        show_perms = False
+        show_all = False
         target_path = self.vfs.current_path
-        if args:
-            target_path = self.vfs.normalize_path(args[0])
+
+        for arg in args:
+            if arg.startswith("-"):
+                if "m" in arg:
+                    show_perms = True
+                if "a" in arg:
+                    show_all = True
+            else:
+                target_path = self.vfs.normalize_path(args[0])
 
         target_file = self.vfs.get_file(target_path)
 
         if not target_file:
             print(f"ls: cannot access '{target_path}': No such file or directory")
-            if self.in_script_mode:
-                return False
-            return True
+            return not self.in_script_mode
 
         if not target_file.is_directory:
             print(f"ls: '{target_path}': Not a directory")
-            if self.in_script_mode:
-                return False
-            return True
+            return not self.in_script_mode
 
         items = self.vfs.list_directory(target_path)
         for item in items:
             item_file = self.vfs.get_file(os.path.join(target_path, item).replace("\\", "/"))
-            item_type = "dir" if item_file and item_file.is_directory else "file"
-            print(f"{item}\t({item_type})")
+            item_type = 'dir' if item_file.is_directory else 'file'
+            if item_file and self.has_access(item_file, 'r'):
+                output = f"{item}\t({item_type})"
+
+                if show_perms:
+                    perms = self.permissions_to_str(item_file.permissions)
+                    owner = item_file.owner
+                    output = f"{perms}\t{owner}\t{output}"
+                print(output)
+
+            elif item_file and not self.has_access(item_file, 'r') and show_all:
+                print(f"{item} [access denied]")
 
         return True
 
+    def has_access(self, file_obj, operation='r'):
+        if self.is_sudo:
+            return True
+
+        if operation == 'r':
+            check_bit = 0o444
+        elif operation == 'w':
+            check_bit = 0o222
+        elif operation == 'x':
+            check_bit = 0o111
+        else:
+            return False
+
+        if self.current_user == file_obj.owner:
+            return (file_obj.permissions & (check_bit & 0o700)) != 0
+
+        return (file_obj.permissions & (check_bit & 0o007)) != 0
+
     def cmd_cd(self, args):
         if not args:
-            new_path = "/home/user"
-        else:
-            new_path = self.vfs.normalize_path(args[0])
+            return True
 
+        new_path = self.vfs.normalize_path(args[0])
         target_file = self.vfs.get_file(new_path)
 
         if not target_file:
             print(f"cd: no such directory: {new_path}")
-            if self.in_script_mode:
-                return False
             return True
 
         if not target_file.is_directory:
             print(f"cd: not a directory: {new_path}")
-            if self.in_script_mode:
-                return False
+            return True
+
+        if not self.has_access(target_file, 'x'):
+            print(f"cd: {new_path}: Access denied")
             return True
 
         self.vfs.current_path = new_path
@@ -158,9 +185,7 @@ class ShellEmulator:
     def cmd_cat(self, args):
         if not args:
             print("cat: missing file operand")
-            if self.in_script_mode:
-                return False
-            return True
+            return not self.in_script_mode
 
         success = True
         for file_path in args:
@@ -177,6 +202,11 @@ class ShellEmulator:
                 success = False
                 continue
 
+            if not self.has_access(target_file, 'r'):
+                print(f"cat: {file_path}: Access denied")
+                success = False
+                continue
+
             try:
                 content = target_file.content.decode('utf-8')
                 print(content)
@@ -184,19 +214,12 @@ class ShellEmulator:
                 print(f"cat: {file_path}: Binary file")
                 success = False
 
-        if self.in_script_mode and not success:
-            return False
-        return True
-
-    def cmd_echo(self, args):
-        print(' '.join(args))
+        return success or not self.in_script_mode
 
     def cmd_tail(self, args):
         if not args:
             print("tail: missing file operand")
-            if self.in_script_mode:
-                return False
-            return True
+            return not self.in_script_mode
 
         lines_count = 10
         files = []
@@ -225,9 +248,7 @@ class ShellEmulator:
 
         if not files:
             print("tail: missing file operand")
-            if self.in_script_mode:
-                return False
-            return True
+            return not self.in_script_mode
 
         success = True
         for file_path in files:
@@ -241,6 +262,11 @@ class ShellEmulator:
 
             if target_file.is_directory:
                 print(f"tail: error reading '{file_path}': Is a directory")
+                success = False
+                continue
+
+            if not self.has_access(target_file, 'r'):
+                print(f"tail: {file_path}: Access denied")
                 success = False
                 continue
 
@@ -262,14 +288,129 @@ class ShellEmulator:
                 print(f"tail: {file_path}: Binary file")
                 success = False
 
-        if self.in_script_mode and not success:
-            return False
-        return True
+        return success or not self.in_script_mode
 
     def cmd_history(self):
         for i, command in enumerate(self.history, 1):
             print(f"{i:5}  {command}")
         return True
+
+    def cmd_chmod(self, args):
+        if not args or len(args) < 2:
+            print("chmod: missing operand")
+            print("Usage: chmod MODE FILE...")
+            return not self.in_script_mode
+
+        mode_str = args[0]
+        files = args[1:]
+
+        success = True
+        for file_path in files:
+            abs_path = self.vfs.normalize_path(file_path)
+            target_file = self.vfs.get_file(abs_path)
+
+            if not target_file:
+                print(f"chmod: cannot access '{file_path}': No such file or directory")
+                success = False
+                continue
+
+            try:
+                if mode_str.isdigit():
+                    mode = int(mode_str, 8)
+                else:
+                    mode = self.parse_symbolic_mode(mode_str, target_file.permissions)
+
+                target_file.permissions = mode
+
+            except ValueError as e:
+                print(f"chmod: invalid mode: '{mode_str}'")
+                success = False
+                continue
+
+        return success or not self.in_script_mode
+
+    def parse_symbolic_mode(self, mode_str, current_mode):
+        mode = current_mode
+
+        if len(mode_str) < 2:
+            return mode
+
+        who = mode_str[0]
+        op = mode_str[1]
+        perms = mode_str[2:] if len(mode_str) > 2 else ""
+
+        if who not in 'ugoa':
+            who = 'a'
+            op = mode_str[0]
+            perms = mode_str[1:]
+
+        if who == 'u':
+            mask = 0o700
+        elif who == 'g':
+            mask = 0o070
+        elif who == 'o':
+            mask = 0o007
+        else:  # 'a' - all
+            mask = 0o777
+
+        perm_value = 0
+        if 'r' in perms:
+            perm_value |= 0o444
+        if 'w' in perms:
+            perm_value |= 0o222
+        if 'x' in perms:
+            perm_value |= 0o111
+
+        if op == '=':
+            mode = (current_mode & ~mask) | (perm_value & mask)
+        elif op == '+':
+            mode = current_mode | (perm_value & mask)
+        elif op == '-':
+            mode = current_mode & ~(perm_value & mask)
+
+        return mode
+
+    def permissions_to_str(self, permissions):
+        perm_str = ""
+        perm_str += 'r' if permissions & 0o400 else '-'
+        perm_str += 'w' if permissions & 0o200 else '-'
+        perm_str += 'x' if permissions & 0o100 else '-'
+        perm_str += 'r' if permissions & 0o040 else '-'
+        perm_str += 'w' if permissions & 0o020 else '-'
+        perm_str += 'x' if permissions & 0o010 else '-'
+        perm_str += 'r' if permissions & 0o004 else '-'
+        perm_str += 'w' if permissions & 0o002 else '-'
+        perm_str += 'x' if permissions & 0o001 else '-'
+        return perm_str
+
+    def cmd_sudo(self, args):
+        if not args:
+            if self.is_sudo:
+                self.is_sudo = False
+                self.current_user = 'user'
+                print("Sudo mode disabled")
+            else:
+                print("Usage: sudo <command> or 'sudo on' to enable sudo mode")
+            return True
+
+        if args[0] == 'on':
+            if input("Insert sudo password: ") == self.sudo_pwd:
+                self.is_sudo = True
+                self.current_user = 'root'
+                print("Sudo mode enabled")
+                return True
+        elif args[0] == 'off':
+            self.is_sudo = False
+            self.current_user = 'user'
+            print("Sudo mode disabled")
+            return True
+        else:
+            if input("Insert sudo password: ") == self.sudo_pwd:
+                original_sudo = self.is_sudo
+                self.is_sudo = True
+                result = self.execute_command(args)
+                self.is_sudo = original_sudo
+                return result
 
     def run_script(self, script_path):
         try:
@@ -310,11 +451,9 @@ class ShellEmulator:
 
             if not script_success:
                 print("Script failed. Exiting.")
-                self.cleanup_temp_files()
                 return
             if self.exit_after_script:
                 print("Script executed successfully. Exiting.")
-                self.cleanup_temp_files()
                 return
 
         while self.running:
@@ -335,151 +474,21 @@ class ShellEmulator:
             except Exception as e:
                 print(f"Error: {e}")
 
-        self.cleanup_temp_files()
-
-    def get_item_from_vfs(self, path):
-        if path == '/':
-            return self.vfs
-
-        parts = [part for part in path.split('/') if part]
-        current = self.vfs
-
-        for part in parts:
-            if part not in current:
-                return None
-            current = current[part]
-
-        return current
-
-    def cmd_vfs_info(self):
-        print("VFS Information:")
-        print(f"Current path: {self.vfs.current_path}")
-        print(f"Root contents: {len(self.vfs.root.children)} items")
-
-        if self.temp_xml_file:
-            print(f"Temp XML: {self.temp_xml_file}")
-            try:
-                with open(self.temp_xml_file, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                    print(f"XML size: {len(content)} bytes")
-            except:
-                print("Could not read temp XML file")
-        return True
-
-    def is_directory(self, item):
-        return isinstance(item, dict)
-
-    def is_file(self, item):
-        return isinstance(item, str)
-
-
-def create_sample_vfs_xml(complexity: str = "deep_structure") -> str:
-
-    if complexity == "minimal":
-        return '''<?xml version="1.0"?>
-<vfs>
-    <file name="readme.txt">This is a minimal VFS example</file>
-</vfs>'''
-
-    elif complexity == "multiple_files":
-        return '''<?xml version="1.0"?>
-<vfs>
-    <directory name="home">
-        <directory name="user">
-            <file name="document1.txt">Content of document 1</file>
-            <file name="document2.txt">Content of document 2</file>
-            <file name="script.sh">#!/bin/bash
-echo "Hello from script"
-ls -la</file>
-        </directory>
-    </directory>
-    <directory name="etc">
-        <file name="config.conf"># Sample configuration
-hostname=test-pc
-user=admin</file>
-    </directory>
-    <file name="root_file.txt">This file is in root directory</file>
-</vfs>'''
-
-    elif complexity == "deep_structure":
-        return '''<?xml version="1.0"?>
-<vfs>
-    <directory name="level1">
-        <file name="file1.txt">Level 1 file
-line 2
-line 3
-HEADER
-to buy:
-1) bread
-2) milk
-3) onions
-4) potato
-5) cookies
-6) beer
-to do:
-merge project
-sleep (optional)
-mop the floor</file>
-        <directory name="level2">
-            <file name="file2.txt">Level 2 file</file>
-            <directory name="level3">
-                <file name="file3.txt">Level 3 file</file>
-                <directory name="level4">
-                    <file name="deep_file.txt">This is a very deep file!</file>
-                </directory>
-            </directory>
-        </directory>
-    </directory>
-    <directory name="projects">
-        <directory name="web">
-            <file name="index.html">&lt;html&gt;&lt;body&gt;Hello World!&lt;/body&gt;&lt;/html&gt;</file>
-            <file name="style.css">body { color: blue; }</file>
-        </directory>
-        <directory name="scripts">
-            <file name="backup.py">#!/usr/bin/env python3
-print("Backup script")</file>
-        </directory>
-    </directory>
-    <file name="readme.md"># Project Structure
-
-This demonstrates deep directory structure
-with multiple levels and file types.</file>
-</vfs>'''
-
-    else:
-        return '''<?xml version="1.0"?>
-<vfs>
-    <file name="default.txt">Default VFS content</file>
-</vfs>'''
-
 
 def main():
     parser = argparse.ArgumentParser(description='Shell Emulator with VFS')
-    parser.add_argument('--vfs-xml', help='VFS XML content as string')
-    parser.add_argument('--vfs-file', help='Path to VFS XML file')
-    parser.add_argument('--vfs-type', choices=['minimal', 'multiple_files', 'deep_structure'],
-                        help='Use built-in VFS template')
     parser.add_argument('--script', '-s', help='Path to startup script')
     parser.add_argument('--exit-after-script', '-ex', action='store_true',
                         help='Exit after script execution')
 
     args = parser.parse_args()
 
-    vfs_xml = None
-
-    if args.vfs_xml:
-        vfs_xml = args.vfs_xml
-    elif args.vfs_file:
-        try:
-            with open(args.vfs_file, 'r', encoding='utf-8') as f:
-                vfs_xml = f.read()
-        except Exception as e:
-            print(f"Error reading VFS file: {e}")
-            return
-    elif args.vfs_type:
-        vfs_xml = create_sample_vfs_xml(args.vfs_type)
-    else:
-        vfs_xml = create_sample_vfs_xml("deep_structure")
+    try:
+        with open("vfs.xml", 'r', encoding='utf-8') as f:
+            vfs_xml = f.read()
+    except Exception as e:
+        print(f"Error reading VFS file: {e}")
+        return
 
     shell = ShellEmulator(
         vfs_xml=vfs_xml,

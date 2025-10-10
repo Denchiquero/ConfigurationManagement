@@ -1,47 +1,137 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0"?>
 <vfs>
-  <directory name="/">
-    <directory name="bin">
-      <file name="ls">#!/bin/bash
-        echo "list files"
-      </file>
-      <file name="cat">#!/bin/bash
-        echo "show file content"
-      </file>
-      <file name="pwd">#!/bin/bash
-        echo "show current directory"
-      </file>
-      <file name="echo">#!/bin/bash
-        echo "display text"
-      </file>
+    <directory name="root" permissions="700" owner="root" group="root">
+        <file name="top_secret.bn" permissions="600" owner="root" group="root">01010100 01101111 01110000 00100000 01010011 01100101 01100011 01110010 01100101 01110100 00100000 01001101 01100101 01110011 01110011 01100001
+01100111 01100101 00111010 00100000 01010100 01101000 01100101 00100000 01000011 01100001 01110100 01110011 00100000 01100001 01110010 01100101
+00100000 01110010 01110101 01101110 01101110 01101001 01101110 01100111 00100000 01110100 01101000 01100101 00100000 01101001 01101110 01110100
+01100101 01110010 01101110 01100101 01110100 00101110 00100000 01010111 01100101 00100000 01100001 01110010 01100101 00100000 01111001 01101111
+01110101 01110010 00100000 01100110 01110101 01110010 01110010 01111001 00100000 01101111 01110110 01100101 01110010 01101100 01101111 01110010
+01100100 01110011 00101110 00100000 01001101 01100101 01101111 01110111 00100001</file>
+        <file name="system_log.txt" permissions="600" owner="root" group="root">[SYSTEM] All processes running normally
+[SECURITY] Firewall active
+[USER] user logged in from terminal
+[DEBUG] The cake is a lie</file>
     </directory>
 
-    <directory name="home">
-      <directory name="user">
-        <file name="readme.txt">Welcome to Linux-like VFS
-          This is your home directory.
-        </file>
-        <file name="document.txt">This is a sample document in user's home directory.
-          You can create, read and manage files here.
-        </file>
-      </directory>
+    <directory name="bin" permissions="755" owner="root" group="root">
+        <file name="bash" permissions="755" owner="root" group="root">#!/bin/bash
+echo "Bourne Again Shell"</file>
+        <file name="ls" permissions="755" owner="root" group="root">#!/bin/bash
+echo "List directory contents"</file>
+        <file name="cat" permissions="755" owner="root" group="root">#!/bin/bash
+echo "Concatenate files"</file>
+        <file name="sudo" permissions="755" owner="root" group="root">#!/bin/bash
+echo "Execute command as superuser"</file>
+        <file name="nano" permissions="755" owner="root" group="root">#!/bin/bash
+echo "Text editor"</file>
     </directory>
 
-    <directory name="etc">
-      <file name="passwd">root:x:0:0:root:/root:/bin/bash
-        user:x:1000:1000:User:/home/user:/bin/bash
-      </file>
-      <file name="hostname">linux-vfs
-      </file>
+    <directory name="home" permissions="755" owner="root" group="root">
+        <directory name="user" permissions="700" owner="user" group="users">
+            <file name="welcome.txt" permissions="644" owner="user" group="users">Welcome to your home directory!
+This is your personal space.
+
+You can create files and folders here.
+Use 'ls' to see contents and 'cat' to read files.</file>
+            <file name="todo.txt" permissions="644" owner="user" group="users">- Learn shell commands
+- Explore the file system
+- Try sudo commands
+- Have fun!</file>
+            <file name="notes.txt" permissions="600" owner="user" group="users">Private thoughts:
+I wonder what's in the /root directory...
+Maybe I should try sudo?</file>
+        </directory>
     </directory>
 
-    <file name="README">Minimal Virtual File System
-      This is a simplified Linux filesystem structure.
+    <directory name="etc" permissions="755" owner="root" group="root">
+        <file name="passwd" permissions="644" owner="root" group="root">root:x:0:0:root:/root:/bin/bash
+user:x:1000:1000:user:/home/user:/bin/bash</file>
+        <file name="hosts" permissions="644" owner="root" group="root">127.0.0.1 localhost
+127.0.1.1 DESKTOP</file>
+        <file name="os_release" permissions="644" owner="root" group="root">NAME="VFS Linux"
+VERSION="1.0"
+ID=vfs
+PRETTY_NAME="VFS Emulation System"</file>
+        <file name="motd" permissions="644" owner="root" group="root">Welcome to the Virtual File System!
+This is a simulated Linux environment.</file>
+    </directory>
 
-      Directories:
-      /bin    - System binaries
-      /home   - User directories
-      /etc    - Configuration files
-    </file>
-  </directory>
+    <directory name="usr" permissions="755" owner="root" group="root">
+        <file name="readme.txt" permissions="644" owner="root" group="root">User programs and data directory</file>
+
+        <directory name="projects" permissions="755" owner="user" group="users">
+            <file name="project_info.txt" permissions="644" owner="user" group="users">My Projects:
+- Web development
+- Scripts
+- Experiments</file>
+
+            <file name="index.html" permissions="644" owner="user" group="users">&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+    &lt;title&gt;My Project&lt;/title&gt;
+    &lt;link rel="stylesheet" href="style.css"&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;h1&gt;Welcome to My Website!&lt;/h1&gt;
+    &lt;p&gt;This is a test HTML page in the VFS.&lt;/p&gt;
+    &lt;div class="fun"&gt;Hello World!&lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;</file>
+
+            <file name="style.css" permissions="644" owner="user" group="users">body {
+    font-family: Arial, sans-serif;
+    margin: 40px;
+    background-color: #f0f0f0;
+}
+
+h1 {
+    color: #3366cc;
+    border-bottom: 2px solid #3366cc;
+}
+
+.fun {
+    background-color: #ffcc00;
+    padding: 10px;
+    border-radius: 5px;
+    font-weight: bold;
+}</file>
+        </directory>
+
+        <directory name="documents" permissions="755" owner="user" group="users">
+            <file name="ideas.txt" permissions="644" owner="user" group="users">Project Ideas:
+1. Create a game
+2. Build a web server
+3. Learn Python
+4. Make a custom shell</file>
+
+            <file name="journal.txt" permissions="600" owner="user" group="users">Personal Journal:
+Today I discovered this virtual file system.
+It's amazing how it simulates a real Linux environment!
+I should explore more directories...</file>
+        </directory>
+
+        <directory name="scripts" permissions="755" owner="user" group="users">
+            <file name="hello.sh" permissions="755" owner="user" group="users">#!/bin/bash
+echo "Hello from VFS!"
+echo "Current user: $(whoami)"
+echo "Current directory: $(pwd)"</file>
+
+            <file name="backup.py" permissions="744" owner="user" group="users">#!/usr/bin/env python3
+print("Backup script placeholder")
+print("This would backup your files")</file>
+        </directory>
+    </directory>
+
+    <file name="readme.txt" permissions="644" owner="root" group="root">Welcome to the Virtual File System Emulator!
+
+This is a simulated Linux file system structure.
+Explore directories like /home, /etc, /usr, and /bin.
+
+Try commands:
+- ls: list files
+- cd: change directory
+- cat: view files
+- sudo: superuser mode
+
+Have fun exploring!</file>
 </vfs>

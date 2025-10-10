@@ -1,0 +1,10 @@
+cd ..
+cd ..
+ls
+sudo ls -m
+cd root
+sudo on
+cd root
+ls
+cat top_secret.bn
+cd ..
