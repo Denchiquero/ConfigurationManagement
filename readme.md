@@ -58,7 +58,7 @@ project/
 - group - владелец элемента в группе  
 
 # Запуск программы:
-python OS.py 
+    python OS.py 
 
 # Запуск в режиме тестового скрипта:
-python OS.py --script 'Script/path' -ex
+    python OS.py --script 'Script/path' -ex
