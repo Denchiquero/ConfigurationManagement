@@ -62,3 +62,21 @@ project/
 
 # Запуск в режиме тестового скрипта:
     python OS.py --script 'Script/path' -ex
+
+# Пример использования:
+    Emulator
+    user@DESKTOP:~$ ls
+    notes.txt	(file)
+    todo.txt	(file)
+    welcome.txt	(file)
+    user@DESKTOP:~$ ls -m
+    rw-------	user	notes.txt	(file)
+    rw-r--r--	user	todo.txt	(file)
+    rw-r--r--	user	welcome.txt	(file)
+    user@DESKTOP:~$ cd ..
+    user@DESKTOP:/home$ ls -m
+    rwx------	user	user	(dir)
+    user@DESKTOP:/home$ chmod g+rw user
+    user@DESKTOP:/home$ ls -m
+    rwxrw----	user	user	(dir)
+    user@DESKTOP:/home$ exit
